@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Pemantauan Ruangan - Server Laptop</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #eae0cf;
+            color: #111844;
+            text-align: center;
+            margin: 0;
+            padding: 20px;
+        }
+        h1 {
+            color: #111844;
+            margin-bottom: 30px;
+        }
+        .container {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 20px;
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+        .card {
+            background: #ffffff;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(17, 24, 68, 0.15);
+            padding: 20px;
+            flex: 1;
+            min-width: 300px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .card h2 {
+            margin-top: 0;
+            font-size: 1.2rem;
+            color: #4b5694;
+        }
+        .values-container {
+            display: flex;
+            justify-content: space-around;
+            width: 100%;
+            margin-bottom: 15px;
+        }
+        .current-val {
+            text-align: center;
+        }
+        .forecast-val {
+            text-align: center;
+            border-left: 2px dashed #7288ae;
+            padding-left: 20px;
+        }
+        .value {
+            font-size: 2.2rem;
+            font-weight: bold;
+            color: #111844;
+            margin: 5px 0;
+        }
+        .forecast-val .value {
+            color: #7288ae;
+        }
+        .unit {
+            font-size: 0.9rem;
+            color: #4b5694;
+        }
+        .label {
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #7288ae;
+        }
+        .chart-container {
+            width: 100%;
+            height: 150px;
+            position: relative;
+        }
+        .footer {
+            margin-top: 40px;
+            font-size: 0.9rem;
+            color: #4b5694;
+        }
+    </style>
+</head>
+<body>
+    <h1>Dashboard Pemantauan & Forecasting</h1>
+    
+    <div style="margin-bottom: 25px; display: flex; justify-content: center; align-items: center; gap: 20px; flex-wrap: wrap;">
+        <div>
+            <label for="modelSelect" style="color: #4b5694; font-weight: bold; margin-right: 10px;">Pilih Model Forecasting:</label>
+            <select id="modelSelect" style="padding: 8px 12px; border-radius: 5px; border: 1px solid #4b5694; background: #ffffff; color: #111844; font-size: 1rem; cursor: pointer;">
+                <option value="linear">Linear Regression</option>
+                <option value="ridge">Ridge Regression</option>
+                <option value="tree">Decision Tree Regressor</option>
+            </select>
+        </div>
+        
+        <div style="padding: 8px 15px; background: #111844; color: #eae0cf; border-radius: 5px; font-weight: bold;">
+            Status Ruangan (THI): <span id="thiClass" style="color: #f1c40f;">Memeriksa...</span>
+        </div>
+        
+        <a href="/export_csv" target="_blank" style="padding: 8px 15px; background: #4b5694; color: #ffffff; text-decoration: none; border-radius: 5px; font-weight: bold; transition: 0.3s;">
+            📥 Download CSV
+        </a>
+    </div>
+
+    <div class="container">
+        <div class="card">
+            <h2>Suhu</h2>
+            <div class="values-container">
+                <div class="current-val">
+                    <div class="label">Saat Ini</div>
+                    <div class="value" id="temperature">--</div>
+                    <div class="unit">&deg;C</div>
+                </div>
+                <div class="forecast-val">
+                    <div class="label">Prediksi (t+1)</div>
+                    <div class="value" id="forecast-temp">--</div>
+                    <div class="unit">&deg;C</div>
+                </div>
+            </div>
+            <div class="chart-container">
+                <canvas id="chartTemp"></canvas>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>Kelembaban</h2>
+            <div class="values-container">
+                <div class="current-val">
+                    <div class="label">Saat Ini</div>
+                    <div class="value" id="humidity">--</div>
+                    <div class="unit">%</div>
+                </div>
+                <div class="forecast-val">
+                    <div class="label">Prediksi (t+1)</div>
+                    <div class="value" id="forecast-hum">--</div>
+                    <div class="unit">%</div>
+                </div>
+            </div>
+            <div class="chart-container">
+                <canvas id="chartHum"></canvas>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>Kecerahan Cahaya</h2>
+            <div class="values-container">
+                <div class="current-val">
+                    <div class="label">Saat Ini</div>
+                    <div class="value" id="light">--</div>
+                    <div class="unit">Analog</div>
+                </div>
+                <div class="forecast-val">
+                    <div class="label">Prediksi (t+1)</div>
+                    <div class="value" id="forecast-light">--</div>
+                    <div class="unit">Analog</div>
+                </div>
+            </div>
+            <div class="chart-container">
+                <canvas id="chartLight"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="footer">
+        Model: <b id="modelDisplay">Linear Regression</b> | Data diperbarui setiap 2 detik. <br>
+        Status Server: <span id="status" style="color: #111844; font-weight:bold;">Menghubungkan...</span>
+    </div>
+
+    <script>
+        // Inisialisasi Chart.js
+        const commonOptions = {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false, // Mematikan animasi bawaan agar pembaruan data terlihat statis dan jelas
+            plugins: { legend: { display: false } },
+            scales: {
+                x: { display: false },
+                y: { beginAtZero: false, grid: { color: '#eae0cf' } }
+            },
+            elements: {
+                point: { radius: 2 },
+                line: { tension: 0.3 }
+            }
+        };
+
+        function createChart(ctxId, colorLine, colorForecast) {
+            const ctx = document.getElementById(ctxId).getContext('2d');
+            return new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [
+                        {
+                            label: 'Historis',
+                            data: [],
+                            borderColor: colorLine,
+                            backgroundColor: colorLine + '33',
+                            fill: true,
+                            borderWidth: 2
+                        },
+                        {
+                            label: 'Prediksi',
+                            data: [],
+                            borderColor: colorForecast,
+                            borderDash: [5, 5],
+                            backgroundColor: 'transparent',
+                            pointBackgroundColor: colorForecast,
+                            pointRadius: 4,
+                            borderWidth: 2
+                        }
+                    ]
+                },
+                options: commonOptions
+            });
+        }
+
+        // Warna Prediksi menggunakan merah menyala (red/orange) agar kontras dari warna biru palet
+        const chartTemp = createChart('chartTemp', '#111844', '#e74c3c');
+        const chartHum = createChart('chartHum', '#4b5694', '#e74c3c');
+        const chartLight = createChart('chartLight', '#7288ae', '#e74c3c');
+
+        // Referensi elemen dropdown
+        const modelSelect = document.getElementById('modelSelect');
+        const modelDisplay = document.getElementById('modelDisplay');
+
+        // Event listener saat model diubah
+        modelSelect.addEventListener('change', function() {
+            modelDisplay.innerText = this.options[this.selectedIndex].text;
+            fetchData(); // Refresh data instan setelah model diubah
+        });
+
+        function updateChart(chart, historyData, forecastValue) {
+            const labels = Array.from({length: historyData.length + 1}, (_, i) => i);
+            chart.data.labels = labels;
+            
+            // Data historis
+            chart.data.datasets[0].data = [...historyData, null]; 
+            
+            // Data prediksi (titik terakhir historis dihubungkan ke titik prediksi)
+            let forecastArray = new Array(historyData.length + 1).fill(null);
+            if(historyData.length > 0 && forecastValue !== null) {
+                forecastArray[historyData.length - 1] = historyData[historyData.length - 1];
+                forecastArray[historyData.length] = forecastValue;
+            }
+            chart.data.datasets[1].data = forecastArray;
+            
+            chart.update();
+        }
+
+        function fetchData() {
+            const selectedModel = modelSelect.value;
+            fetch('/api/data?model=' + selectedModel)
+                .then(response => response.json())
+                .then(data => {
+                    // Update Text Values
+                    const hist = data.history;
+                    const fc = data.forecast;
+                    
+                    if(hist.temperature.length > 0) {
+                        document.getElementById('temperature').innerText = hist.temperature[hist.temperature.length-1].toFixed(1);
+                        document.getElementById('humidity').innerText = hist.humidity[hist.humidity.length-1].toFixed(1);
+                        document.getElementById('light').innerText = hist.light[hist.light.length-1].toFixed(0);
+                    }
+                    
+                    // Update THI Class
+                    if(data.thi_class) {
+                        let color = "#2ecc71"; // Hijau untuk nyaman
+                        if (data.thi_class === "Kurang Nyaman") color = "#f39c12";
+                        else if (data.thi_class === "Bahaya" || data.thi_class === "Sangat Bahaya") color = "#e74c3c";
+                        
+                        document.getElementById('thiClass').innerText = data.thi_class;
+                        document.getElementById('thiClass').style.color = color;
+                    }
+
+                    if(fc.temperature !== null) {
+                        document.getElementById('forecast-temp').innerText = fc.temperature.toFixed(1);
+                        document.getElementById('forecast-hum').innerText = fc.humidity.toFixed(1);
+                        document.getElementById('forecast-light').innerText = fc.light.toFixed(0);
+                    } else {
+                        // Menampilkan progres belajar jika data belum mencapai 1 menit penuh (30 detik)
+                        const maxPts = 30;
+                        document.getElementById('forecast-temp').innerHTML = `<span style="font-size: 0.8rem;">Belajar (${hist.temperature.length}/${maxPts})</span>`;
+                        document.getElementById('forecast-hum').innerHTML = `<span style="font-size: 0.8rem;">Belajar (${hist.humidity.length}/${maxPts})</span>`;
+                        document.getElementById('forecast-light').innerHTML = `<span style="font-size: 0.8rem;">Belajar (${hist.light.length}/${maxPts})</span>`;
+                    }
+
+                    // Update Charts
+                    updateChart(chartTemp, hist.temperature, fc.temperature);
+                    updateChart(chartHum, hist.humidity, fc.humidity);
+                    updateChart(chartLight, hist.light, fc.light);
+
+                    document.getElementById("status").innerHTML = "Terhubung";
+                })
+                .catch(err => {
+                    console.error(err);
+                    document.getElementById("status").innerHTML = "Terputus";
+                });
+        }
+
+        setInterval(fetchData, 2000);
+        fetchData();
+    </script>
+</body>
+</html>
